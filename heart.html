@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Love Heart Cinematic Burst | I Love You Akha</title>
+<style>
+    * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+        background: radial-gradient(circle at center, #0a0a1a 0%, #020205 100%);
+        min-height: 100vh;
+        overflow: hidden;
+        cursor: default;
+    }
+
+    canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        will-change: transform;
+    }
+    
+    /* hidden audio element styling - not visible but functional */
+    #audio-container {
+        position: fixed;
+        bottom: 20px;
+        right: 20px;
+        z-index: 1000;
+        opacity: 0.7;
+        transition: opacity 0.3s ease;
+        background: rgba(0,0,0,0.5);
+        border-radius: 30px;
+        padding: 5px 10px;
+        backdrop-filter: blur(4px);
+        font-family: 'Segoe UI', sans-serif;
+        font-size: 12px;
+        color: rgba(255,255,255,0.8);
+        pointer-events: auto;
+        cursor: pointer;
+    }
+    
+    #audio-container:hover {
+        opacity: 1;
+    }
+    
+    .audio-icon {
+        display: inline-block;
+        vertical-align: middle;
+        margin-right: 6px;
+        font-size: 14px;
+    }
+    
+    .audio-status {
+        display: inline-block;
+        vertical-align: middle;
+        font-size: 11px;
+        letter-spacing: 0.5px;
+    }
+    
+    @media (max-width: 600px) {
+        #audio-container {
+            bottom: 12px;
+            right: 12px;
+            padding: 4px 8px;
+            font-size: 10px;
+        }
+        .audio-status {
+            font-size: 9px;
+        }
+    }
+</style>
+</head>
+<body>
+<canvas id="heartCanvas"></canvas>
+<div id="audio-container" style="display: none;">
+    <span class="audio-icon">🎵</span>
+    <span class="audio-status">Playing...</span>
+</div>
+
+<script>
+    (function() {
+        // ========== AUDIO SYSTEM with AUTO-PLAY & LOOP (browser-friendly) ==========
+        let audioElement = null;
+        let audioAllowed = false;
+        let audioInitAttempted = false;
+        let audioContextResolved = false;
+        
+        // Fungsi untuk membuat dan mengkonfigurasi audio element
+        function createAudioElement() {
+            const audio = new Audio();
+            audio.src = "loveu.mp3";
+            audio.loop = true;
+            audio.volume = 0.65;
+            audio.preload = "auto";
+            audio.crossOrigin = "anonymous";
+            return audio;
+        }
+        
+        // Fungsi untuk mencoba play audio dengan user interaction fallback
+        async function attemptAutoPlay() {
+            if (!audioElement) {
+                audioElement = createAudioElement();
+            }
+            
+            // Jika sudah playing, skip
+            if (audioAllowed && audioElement && !audioElement.paused) {
+                return true;
+            }
+            
+            try {
+                // Modern browsers require user interaction, but we can try autoplay with muted first then unmute?
+                // Better approach: play with user gesture detection, but also attempt autoplay if possible
+                // Set volume to 0 first to bypass autoplay restrictions, then fade in? no, better to just request play
+                // Some browsers allow autoplay if the audio is muted, but we want sound.
+                // We'll try standard play and catch errors, then rely on the first user tap on canvas
+                await audioElement.play();
+                audioAllowed = true;
+                console.log("Audio autoplay succeeded");
+                updateAudioUI(true);
+                return true;
+            } catch (err) {
+                console.log("Audio autoplay blocked:", err.message);
+                audioAllowed = false;
+                updateAudioUI(false);
+                // Tampilkan kontrol audio kecil agar user bisa mengaktifkan secara manual
+                showAudioControl();
+                return false;
+            }
+        }
+        
+        // Menampilkan tombol kontrol audio kecil untuk user interaksi pertama
+        function showAudioControl() {
+            const container = document.getElementById('audio-container');
+            if (container) {
+                container.style.display = 'flex';
+                container.style.alignItems = 'center';
+                container.style.gap = '6px';
+                const statusSpan = container.querySelector('.audio-status');
+                if (statusSpan) statusSpan.innerText = 'Click to play music';
+                // Tambahkan event listener untuk mengaktifkan audio saat user mengklik area tersebut
+                container.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    enableAudioAndPlay();
+                });
+            }
+        }
+        
+        function updateAudioUI(isPlaying) {
+            const container = document.getElementById('audio-container');
+            if (!container) return;
+            const statusSpan = container.querySelector('.audio-status');
+            if (isPlaying && audioElement && !audioElement.paused) {
+                statusSpan.innerText = '♪ Music playing ♪';
+                container.style.opacity = '0.5';
+                // auto hide after a while? keep discreet
+            } else if (audioAllowed && audioElement && audioElement.paused) {
+                statusSpan.innerText = 'Music paused - tap to resume';
+                container.style.opacity = '0.7';
+            } else {
+                statusSpan.innerText = '🎵 Tap to play music';
+                container.style.opacity = '0.8';
+            }
+        }
+        
+        async function enableAudioAndPlay() {
+            if (!audioElement) {
+                audioElement = createAudioElement();
+            }
+            try {
+                await audioElement.play();
+                audioAllowed = true;
+                updateAudioUI(true);
+                // Sembunyikan UI setelah berhasil diputar (tapi tetap ada dengan opacity rendah)
+                const container = document.getElementById('audio-container');
+                if (container) {
+                    container.style.opacity = '0.35';
+                    setTimeout(() => {
+                        if (container) container.style.opacity = '0.25';
+                    }, 3000);
+                }
+                return true;
+            } catch (err) {
+                console.warn("Manual play failed", err);
+                updateAudioUI(false);
+                return false;
+            }
+        }
+        
+        // Mencoba autoplay saat halaman dimuat (beberapa browser mendukung jika user sudah interaksi sebelumnya)
+        // Tapi kita juga akan mengintegrasikan dengan interaksi canvas: ketika user pertama kali klik/tap di mana saja pada canvas,
+        // kita coba play audio jika belum berjalan. Ini memenuhi kebijakan browser.
+        
+        // ========== CANVAS CINEMATIC CODE (SAMA DENGAN YANG ANDA BERIKAN, DENGAN PENYESUAIAN MINOR) ==========
+        const canvas = document.getElementById('heartCanvas');
+        let ctx = canvas.getContext('2d');
+        
+        function getFontFamily() {
+            return "'Playfair Display', 'Georgia', serif";
+        }
+        
+        const MAIN_TEXT = "I Love You";
+        const SUB_TEXT = "Akha";
+        const POINTS_COUNT = 180;
+        const BASE_SCALE = 19.3;
+        const PHASE_SPEED = 0.52;
+        
+        let heartPoints = [];
+        let indexMotionCache = [];
+        let phase = 0;
+        let centerX = 0, centerY = 0;
+        
+        // OPENING
+        let openingProgress = 0;
+        let openingStartTime = null;
+        let explosionParticles = [];
+        let emergenceOrder = [];
+        let openingDone = false;
+        
+        // CENTER TEXT
+        let centerTextAlpha = 0;
+        let centerTextScale = 0.65;
+        let centerTextActive = false;
+        let centerTextAnimStart = null;
+        let centerTextFadeDone = false;
+        let breathPhase = 0;
+        
+        // TEXT BURSTS (INTERAKSI)
+        let textBursts = [];
+        
+        class CinematicTextBurst {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.life = 1.0;
+                this.age = 0;
+                this.duration = 1.6;
+                this.radius = 5;
+                this.maxRadius = Math.min(canvas.width, canvas.height) * 0.55;
+                this.intensity = 0.95;
+            }
+            
+            update(deltaSec) {
+                this.age += deltaSec;
+                if (this.age >= this.duration) return false;
+                let t = this.age / this.duration;
+                this.life = 1 - Math.pow(t, 0.85);
+                this.life = Math.max(0, Math.min(1, this.life));
+                this.radius = this.maxRadius * Math.pow(t, 0.7);
+                this.intensity = Math.max(0, 0.9 * (1 - Math.pow(t, 1.2)));
+                return true;
+            }
+            
+            draw() {
+                if (this.life <= 0.02) return;
+                const baseAlpha = Math.min(0.55, this.intensity * this.life * 0.9);
+                const currentRadius = Math.min(this.maxRadius, this.radius);
+                ctx.save();
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                ctx.shadowBlur = 8;
+                ctx.shadowColor = `rgba(160, 30, 35, ${0.4 * this.life})`;
+                const mainRed = 195 + Math.floor(35 * this.life);
+                const mainGreen = 35 + Math.floor(15 * this.life);
+                const mainBlue = 38 + Math.floor(12 * this.life);
+                const burstCount = 18;
+                const mainFontSize = 22 + 6 * (1 - this.life);
+                const subFontSize = 17 + 4 * (1 - this.life);
+                
+                for (let i = 0; i < burstCount; i++) {
+                    const angle = (i / burstCount) * Math.PI * 2 + this.age * 1.6;
+                    const spreadDist = currentRadius * (0.7 + Math.sin(this.age * 3 + i) * 0.15);
+                    const offX = Math.cos(angle) * spreadDist;
+                    const offY = Math.sin(angle) * spreadDist * 0.85;
+                    const lifeAlpha = this.life * (0.8 + Math.sin(angle * 2) * 0.2);
+                    if (lifeAlpha <= 0.04) continue;
+                    const scaleFactor = 0.75 + 0.25 * (1 - spreadDist / this.maxRadius);
+                    ctx.font = `500 ${mainFontSize * scaleFactor}px 'Playfair Display', Georgia, serif`;
+                    ctx.fillStyle = `rgba(${mainRed}, ${mainGreen}, ${mainBlue}, ${0.65 * lifeAlpha * this.intensity})`;
+                    ctx.fillText(MAIN_TEXT, this.x + offX, this.y + offY - 6);
+                }
+                
+                for (let i = 0; i < burstCount; i++) {
+                    const angle = (i / burstCount) * Math.PI * 2 + this.age * 1.3 + 0.9;
+                    const spreadDist = currentRadius * (0.65 + Math.cos(this.age * 2.8 + i) * 0.2);
+                    const offX = Math.cos(angle) * spreadDist;
+                    const offY = Math.sin(angle) * spreadDist * 0.9;
+                    const lifeAlpha = this.life * (0.75 + Math.cos(angle * 1.8) * 0.25);
+                    if (lifeAlpha <= 0.04) continue;
+                    const scaleFactor = 0.7 + 0.3 * (1 - spreadDist / this.maxRadius);
+                    ctx.font = `400 ${subFontSize * scaleFactor}px 'Playfair Display', Georgia, serif`;
+                    ctx.fillStyle = `rgba(${mainRed - 15}, ${mainGreen + 5}, ${mainBlue + 3}, ${0.55 * lifeAlpha * this.intensity})`;
+                    ctx.fillText(SUB_TEXT, this.x + offX, this.y + offY + 12);
+                }
+                
+                for (let i = 0; i < 12; i++) {
+                    const angle = this.age * 1.2 + i * 0.85;
+                    const midRadius = currentRadius * 0.55;
+                    const offX = Math.cos(angle) * midRadius;
+                    const offY = Math.sin(angle * 1.1) * midRadius * 0.7;
+                    const lifeAlpha = this.life * 0.55;
+                    if (lifeAlpha < 0.05) continue;
+                    ctx.font = `400 ${14 + 5 * (1 - this.life)}px 'Playfair Display', Georgia, serif`;
+                    ctx.fillStyle = `rgba(${mainRed - 10}, ${mainGreen + 8}, ${mainBlue + 5}, ${0.4 * lifeAlpha * this.intensity})`;
+                    ctx.fillText("❤", this.x + offX, this.y + offY);
+                }
+                ctx.restore();
+            }
+        }
+        
+        function addCinematicBurstAt(screenX, screenY) {
+            if (!centerTextFadeDone) return;
+            if (textBursts.length > 2) textBursts.shift();
+            textBursts.push(new CinematicTextBurst(screenX, screenY));
+        }
+        
+        function updateTextBursts(deltaSec) {
+            for (let i = textBursts.length - 1; i >= 0; i--) {
+                const alive = textBursts[i].update(deltaSec);
+                if (!alive) textBursts.splice(i, 1);
+            }
+        }
+        
+        function drawTextBursts() {
+            if (textBursts.length === 0) return;
+            for (let burst of textBursts) burst.draw();
+            ctx.globalAlpha = 1;
+            ctx.shadowBlur = 0;
+        }
+        
+        class ExplodeParticle {
+            constructor(x, y, vx, vy, size, r, g, b) {
+                this.x = x; this.y = y; this.vx = vx; this.vy = vy;
+                this.size = size; this.r = r; this.g = g; this.b = b;
+                this.life = 1.0;
+            }
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.vy += 0.09;
+                this.vx *= 0.98;
+                this.vy *= 0.98;
+                this.life -= 0.016;
+                return this.life > 0;
+            }
+            draw() {
+                ctx.globalAlpha = this.life * 0.8;
+                ctx.fillStyle = `rgba(${this.r}, ${this.g}, ${this.b}, ${this.life * 0.85})`;
+                ctx.shadowBlur = 5;
+                ctx.shadowColor = `rgba(180, 40, 40, ${this.life * 0.5})`;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size * (0.4 + this.life * 0.6), 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+        
+        function createExplosion() {
+            explosionParticles = [];
+            const cx = centerX;
+            const cy = centerY - 25;
+            for (let i = 0; i < 130; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 4 + Math.random() * 16;
+                const vx = Math.cos(angle) * speed;
+                const vy = Math.sin(angle) * speed - 3;
+                const size = 2 + Math.random() * 5;
+                let r = 200 + Math.random() * 55, g = 40 + Math.random() * 40, b = 35 + Math.random() * 35;
+                explosionParticles.push(new ExplodeParticle(cx, cy, vx, vy, size, r, g, b));
+            }
+            for (let i = 0; i < 70; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 6 + Math.random() * 18;
+                const vx = Math.cos(angle) * speed;
+                const vy = Math.sin(angle) * speed - 2;
+                const size = 1.2 + Math.random() * 3.5;
+                explosionParticles.push(new ExplodeParticle(cx, cy, vx, vy, size, 210, 50 + Math.random() * 50, 45 + Math.random() * 45));
+            }
+        }
+        
+        function buildRandomOrder() {
+            let indices = Array.from({ length: POINTS_COUNT }, (_, i) => i);
+            for (let i = indices.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [indices[i], indices[j]] = [indices[j], indices[i]];
+            }
+            return indices;
+        }
+        
+        function updateOpening(currentSec) {
+            if (openingDone) return;
+            if (openingStartTime === null) {
+                openingStartTime = currentSec;
+                createExplosion();
+                emergenceOrder = buildRandomOrder();
+                return;
+            }
+            const elapsed = currentSec - openingStartTime;
+            const totalDuration = 2.7;
+            if (elapsed >= totalDuration) {
+                openingProgress = 1;
+                openingDone = true;
+                explosionParticles = [];
+                if (!centerTextActive) {
+                    centerTextActive = true;
+                    centerTextAnimStart = currentSec;
+                }
+            } else {
+                openingProgress = elapsed / totalDuration;
+                openingProgress = Math.pow(openingProgress, 0.88);
+            }
+            for (let i = explosionParticles.length - 1; i >= 0; i--) {
+                if (!explosionParticles[i].update()) explosionParticles.splice(i, 1);
+            }
+        }
+        
+        function updateCenterText(currentSec) {
+            if (!centerTextActive) return;
+            if (centerTextAnimStart !== null && !centerTextFadeDone) {
+                const elapsed = currentSec - centerTextAnimStart;
+                const animDuration = 1.6;
+                if (elapsed >= animDuration) {
+                    centerTextAlpha = 1;
+                    centerTextScale = 0.86;
+                    centerTextFadeDone = true;
+                } else {
+                    let t = elapsed / animDuration;
+                    t = 1 - Math.pow(1 - t, 2.5);
+                    centerTextAlpha = Math.min(1, t * 1.05);
+                    centerTextScale = 0.62 + t * 0.24;
+                }
+            }
+            if (centerTextFadeDone) {
+                breathPhase += 0.0048;
+                if (breathPhase > Math.PI * 2) breathPhase -= Math.PI * 2;
+            }
+        }
+        
+        function getEmergenceFactor(pointIndex) {
+            if (openingDone) return 1;
+            if (openingProgress <= 0.28) return 0;
+            let emergenceStartThreshold = 0.28;
+            let emergenceEndThreshold = 0.92;
+            let emergenceLocalProgress = (openingProgress - emergenceStartThreshold) / (emergenceEndThreshold - emergenceStartThreshold);
+            emergenceLocalProgress = Math.min(1, Math.max(0, emergenceLocalProgress));
+            if (emergenceLocalProgress <= 0) return 0;
+            let orderPos = -1;
+            for (let i = 0; i < POINTS_COUNT; i++) {
+                if (emergenceOrder[i] === pointIndex) { orderPos = i; break; }
+            }
+            if (orderPos === -1) return 0;
+            let normalizedPos = orderPos / POINTS_COUNT;
+            if (emergenceLocalProgress <= normalizedPos) return 0;
+            let diff = emergenceLocalProgress - normalizedPos;
+            let fadeRange = 0.12;
+            let opacity = Math.min(1, diff / fadeRange);
+            return Math.min(0.96, Math.pow(opacity, 0.85));
+        }
+        
+        function buildHeartCache() {
+            heartPoints = [];
+            for (let i = 0; i < POINTS_COUNT; i++) {
+                const t = (i / POINTS_COUNT) * Math.PI * 2;
+                const sinT = Math.sin(t);
+                const hx = 16 * sinT * sinT * sinT;
+                const hy = 13 * Math.cos(t) - 5 * Math.cos(2*t) - 2 * Math.cos(3*t) - Math.cos(4*t);
+                heartPoints.push({
+                    baseX: hx, baseY: hy, tVal: t, doubleT: t * 2,
+                    flowSeedX: Math.sin(i * 0.065) * 1.1,
+                    flowSeedY: Math.cos(i * 0.058) * 1.1,
+                    depthSeed: (Math.sin(i * 0.15) + 1) / 2,
+                });
+            }
+        }
+        
+        function buildMotionCache() {
+            indexMotionCache = [];
+            for (let i = 0; i < POINTS_COUNT; i++) {
+                indexMotionCache.push({
+                    sin1: Math.sin(i * 0.085), cos1: Math.cos(i * 0.075),
+                    sin2: Math.sin(i * 0.14), cos2: Math.cos(i * 0.11),
+                    sinDeep: Math.sin(i * 0.16), wavePhase: i * 0.04
+                });
+            }
+        }
+        
+        buildHeartCache();
+        buildMotionCache();
+        
+        function drawHeartLayer(globalPhase, extraVerticalOffset = 0) {
+            const time = globalPhase;
+            const fontFamily = getFontFamily();
+            ctx.shadowBlur = 0;
+            for (let i = 0; i < POINTS_COUNT; i++) {
+                const pt = heartPoints[i];
+                const cache = indexMotionCache[i];
+                const depthVal = Math.sin(pt.doubleT + time + (i * 0.075));
+                let z = (depthVal + 1) * 0.5;
+                z = Math.pow(z, 0.85);
+                const breathWave = Math.sin(time * 0.62 + pt.flowSeedX * 1.8) * 0.78;
+                const secondWave = Math.cos(time * 1.08 + pt.flowSeedY * 1.6) * 0.6;
+                const thirdWave = Math.sin(time * 1.58 + cache.sinDeep * 2.5) * 0.42;
+                const microX = Math.sin(time * 1.95 + pt.tVal * 2.2 + cache.sin1 * 1.8) * 0.48;
+                const microY = Math.cos(time * 1.82 + pt.tVal * 2.0 + cache.cos1 * 1.6) * 0.48;
+                const depthPushX = depthVal * 1.1;
+                const depthPushY = Math.sin(time * 1.28 + pt.tVal * 1.7) * 0.72;
+                const flowX = Math.sin(time * 0.85 + cache.wavePhase * 1.3) * 0.3;
+                const flowY = Math.cos(time * 0.8 + cache.wavePhase * 1.2) * 0.35;
+                let offsetX = breathWave * 0.7 + secondWave * 0.45 + thirdWave * 0.3 + microX + depthPushX + flowX;
+                let offsetY = breathWave * 0.52 + secondWave * 0.58 + thirdWave * 0.25 + microY + depthPushY + flowY;
+                offsetX += Math.sin(time * 0.92 + cache.sin2 * 2.4) * 0.32;
+                offsetY += Math.cos(time * 0.88 + cache.cos2 * 2.3) * 0.38;
+                let xPos = pt.baseX * BASE_SCALE + offsetX;
+                let yPos = pt.baseY * BASE_SCALE + offsetY;
+                const heartbeatPulse = Math.sin(time * 2.45) * 0.38;
+                yPos += heartbeatPulse * 0.58;
+                xPos += Math.sin(time * 1.92 + pt.tVal) * 0.3;
+                let fontSizeBase = 11.8 + z * 5.4;
+                const pulseSize = Math.sin(time * 2.8 + pt.depthSeed * 6.283) * 0.78;
+                let fontSize = Math.max(10, fontSizeBase + pulseSize * 0.85);
+                let opacity = 0.45 + Math.pow(z, 1.08) * 0.55;
+                const globalPulse = 0.94 + Math.sin(time * 2.9) * 0.08;
+                opacity = Math.min(0.94, opacity * globalPulse);
+                const emergeFactor = getEmergenceFactor(i);
+                let finalOpacity = opacity * emergeFactor;
+                if (!openingDone && openingProgress > 0.85) {
+                    const transitionBlend = (openingProgress - 0.85) / 0.15;
+                    finalOpacity = opacity * (emergeFactor * (1 - transitionBlend) + transitionBlend);
+                }
+                if (finalOpacity <= 0.01) continue;
+                let rVal = Math.min(210, 190 + Math.floor(z * 35));
+                let gVal = Math.min(48, 25 + Math.floor(z * 20));
+                let bVal = Math.min(45, 20 + Math.floor(z * 18));
+                const textColor = `rgba(${rVal}, ${gVal}, ${bVal}, ${finalOpacity})`;
+                if (z > 0.6 && finalOpacity > 0.45) {
+                    ctx.shadowBlur = 9 * (0.5 + z * 0.6);
+                    ctx.shadowColor = `rgba(180, 35, 35, ${0.55 * finalOpacity})`;
+                } else ctx.shadowBlur = 0;
+                ctx.font = `500 ${fontSize.toFixed(1)}px ${fontFamily}`;
+                ctx.fillStyle = textColor;
+                ctx.globalAlpha = finalOpacity;
+                ctx.fillText(MAIN_TEXT, centerX + xPos, centerY - yPos + extraVerticalOffset);
+            }
+            ctx.shadowBlur = 0;
+            ctx.globalAlpha = 1;
+        }
+        
+        function drawCenterText(currentTimeSec) {
+            if (!centerTextActive) return;
+            if (centerTextAlpha <= 0.01 && !centerTextFadeDone) return;
+            let finalAlpha = centerTextAlpha;
+            let breathFactor = 1.0;
+            if (centerTextFadeDone && centerTextAlpha >= 0.98) {
+                breathFactor = 0.88 + Math.sin(breathPhase * 0.9) * 0.09;
+                finalAlpha = Math.min(0.96, centerTextAlpha * breathFactor);
+            }
+            if (finalAlpha <= 0.02) return;
+            let currentScale = centerTextScale;
+            if (centerTextFadeDone) {
+                const scaleBreath = 1 + Math.sin(breathPhase * 1.2) * 0.012;
+                currentScale = centerTextScale * scaleBreath;
+            }
+            const rBase = 200, gBase = 38, bBase = 40;
+            ctx.save();
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            const glowIntensity = 12 + Math.sin(breathPhase * 0.9) * 3;
+            ctx.shadowBlur = glowIntensity;
+            ctx.shadowColor = `rgba(170, 30, 35, ${0.6 * finalAlpha})`;
+            let mainFontSize = window.innerWidth < 600 ? (window.innerWidth < 400 ? 24 : 28) : 32;
+            const finalMainSize = mainFontSize * currentScale;
+            ctx.font = `600 ${finalMainSize}px 'Playfair Display', 'Georgia', serif`;
+            const grad = ctx.createLinearGradient(centerX - 50, centerY - 15, centerX + 50, centerY + 15);
+            grad.addColorStop(0, `rgba(${rBase}, ${gBase + 5}, ${bBase + 3}, ${finalAlpha})`);
+            grad.addColorStop(1, `rgba(185, 32, 35, ${finalAlpha})`);
+            ctx.fillStyle = grad;
+            const mainY = centerY - 10;
+            ctx.fillText(MAIN_TEXT, centerX, mainY);
+            let subFontSize = window.innerWidth < 600 ? (window.innerWidth < 400 ? 20 : 23) : 26;
+            const finalSubSize = subFontSize * currentScale;
+            ctx.font = `500 ${finalSubSize}px 'Playfair Display', 'Georgia', serif`;
+            const subGrad = ctx.createLinearGradient(centerX - 40, centerY + 8, centerX + 40, centerY + 28);
+            subGrad.addColorStop(0, `rgba(190, 38, 40, ${finalAlpha})`);
+            subGrad.addColorStop(1, `rgba(175, 32, 35, ${finalAlpha})`);
+            ctx.fillStyle = subGrad;
+            const subY = centerY + finalMainSize * 0.58;
+            ctx.fillText(SUB_TEXT, centerX, subY);
+            if (finalAlpha > 0.45) {
+                ctx.shadowBlur = 18;
+                ctx.shadowColor = `rgba(150, 28, 30, 0.4)`;
+                ctx.globalAlpha = 0.18;
+                ctx.fillStyle = `rgba(180, 42, 45, 0.2)`;
+                ctx.fillText(MAIN_TEXT, centerX, mainY);
+                ctx.fillText(SUB_TEXT, centerX, subY);
+                ctx.globalAlpha = 1;
+            }
+            ctx.shadowBlur = 0;
+            ctx.restore();
+        }
+        
+        function drawBackground() {
+            const grad = ctx.createRadialGradient(centerX, centerY - 25, 30, centerX, centerY, Math.min(canvas.width, canvas.height) * 0.8);
+            grad.addColorStop(0, '#150508');
+            grad.addColorStop(0.5, '#080305');
+            grad.addColorStop(1, '#020001');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.globalAlpha = 0.2;
+            const auraGrad = ctx.createRadialGradient(centerX, centerY - 25, 40, centerX, centerY - 20, 160);
+            auraGrad.addColorStop(0, `rgba(180, 35, 35, 0.5)`);
+            auraGrad.addColorStop(1, 'transparent');
+            ctx.fillStyle = auraGrad;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.globalAlpha = 1;
+        }
+        
+        function drawSparkles(currentPhase, extraVertical = -22) {
+            ctx.globalAlpha = 0.18;
+            ctx.shadowBlur = 0;
+            const timeSpark = currentPhase;
+            for (let s = 0; s < 16; s++) {
+                const angle = timeSpark * 0.6 + s * 0.58;
+                const radiusPulse = Math.sin(timeSpark * 1.4 + s * 0.3) * 5;
+                const radiusHeart = 52 + radiusPulse;
+                const xOff = Math.cos(angle) * radiusHeart;
+                const yOff = Math.sin(angle * 1.12) * (radiusHeart * 0.6) - 5;
+                const driftX = Math.sin(timeSpark * 1.0 + s) * 0.6;
+                const driftY = Math.cos(timeSpark * 1.2 + s * 1.0) * 0.6;
+                ctx.fillStyle = `rgba(190, 65, 70, 0.5)`;
+                ctx.beginPath();
+                ctx.arc(centerX + xOff + driftX, centerY - 25 + yOff + driftY + extraVertical, 1.2, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+        }
+        
+        let particles = [];
+        function initParticles() {
+            particles = [];
+            for (let i = 0; i < 18; i++) {
+                particles.push({
+                    x: (Math.random() - 0.5) * 200,
+                    y: (Math.random() - 0.5) * 140 - 40,
+                    size: 1 + Math.random() * 1.8,
+                    alpha: 0.12 + Math.random() * 0.2,
+                    speedX: (Math.random() - 0.5) * 0.28,
+                    speedY: (Math.random() - 0.5) * 0.18,
+                });
+            }
+        }
+        
+        function drawParticles(currentPhase, extraVertical = -25) {
+            ctx.globalAlpha = 0.22;
+            ctx.shadowBlur = 0;
+            for (let i = 0; i < particles.length; i++) {
+                const p = particles[i];
+                p.x += p.speedX * 0.45;
+                p.y += p.speedY * 0.28;
+                if (p.x > 240) p.x = -200;
+                if (p.x < -240) p.x = 200;
+                if (p.y > 170) p.y = -140;
+                if (p.y < -170) p.y = 140;
+                const twinkle = 0.6 + Math.sin(currentPhase * 1.8 + i) * 0.25;
+                ctx.fillStyle = `rgba(180, 55, 60, ${p.alpha * twinkle * 0.5})`;
+                ctx.beginPath();
+                ctx.arc(centerX + p.x, centerY - 20 + p.y + extraVertical, p.size * 0.7, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+        }
+        
+        let initialFlash = 0;
+        function updateInitialFlash(currentSec) {
+            if (!openingDone && openingStartTime !== null) {
+                const elapsed = currentSec - openingStartTime;
+                if (elapsed < 0.16) initialFlash = 0.65 * (1 - elapsed / 0.16);
+                else if (elapsed < 0.38) initialFlash = 0.18 * (1 - (elapsed - 0.16) / 0.22);
+                else initialFlash = 0;
+            } else initialFlash = 0;
+        }
+        
+        function drawInitialFlash() {
+            if (initialFlash > 0.03) {
+                ctx.globalAlpha = initialFlash * 0.45;
+                ctx.fillStyle = `rgba(180, 45, 45, 0.55)`;
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.globalAlpha = 1;
+            }
+        }
+        
+        function drawExplosionLayer() {
+            if (!openingDone && explosionParticles.length > 0 && openingProgress < 0.7) {
+                for (const p of explosionParticles) p.draw();
+                ctx.shadowBlur = 0;
+                ctx.globalAlpha = 1;
+            }
+        }
+        
+        function isPointInCenterText(mouseX, mouseY) {
+            if (!centerTextFadeDone) return false;
+            let mainFontSize = window.innerWidth < 600 ? (window.innerWidth < 400 ? 24 : 28) : 32;
+            const currentScale = centerTextScale;
+            const finalMainSize = mainFontSize * currentScale;
+            const subFontSizeEst = (window.innerWidth < 600 ? (window.innerWidth < 400 ? 20 : 23) : 26) * currentScale;
+            const topBound = centerY - finalMainSize * 0.75;
+            const bottomBound = centerY + finalMainSize * 0.65 + subFontSizeEst * 0.7;
+            const leftBound = centerX - finalMainSize * 1.3;
+            const rightBound = centerX + finalMainSize * 1.3;
+            return (mouseX >= leftBound && mouseX <= rightBound && mouseY >= topBound && mouseY <= bottomBound);
+        }
+        
+        // INTEGRASI AUDIO + KLIK: coba play audio saat klik canvas jika belum berjalan
+        function handleCanvasClick(e) {
+            // Coba aktifkan audio jika belum dimainkan (user gesture)
+            if (!audioAllowed || (audioElement && audioElement.paused)) {
+                enableAudioAndPlay();
+            }
+            if (!centerTextFadeDone) return;
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            let clientX, clientY;
+            if (e.touches) {
+                clientX = e.touches[0].clientX;
+                clientY = e.touches[0].clientY;
+                e.preventDefault();
+            } else {
+                clientX = e.clientX;
+                clientY = e.clientY;
+            }
+            const canvasX = (clientX - rect.left) * scaleX;
+            const canvasY = (clientY - rect.top) * scaleY;
+            if (isPointInCenterText(canvasX, canvasY)) {
+                addCinematicBurstAt(canvasX, canvasY);
+            }
+        }
+        
+        function updateCanvasSize() {
+            const w = window.innerWidth;
+            const h = window.innerHeight;
+            canvas.width = w;
+            canvas.height = h;
+            centerX = w / 2;
+            centerY = h / 2 - 18;
+            if (ctx) {
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+            }
+            for (let b of textBursts) {
+                b.maxRadius = Math.min(canvas.width, canvas.height) * 0.55;
+            }
+        }
+        
+        let frameRequest;
+        let lastTimestamp = 0;
+        
+        function animate(currentTime) {
+            const currentSec = currentTime / 1000;
+            if (!lastTimestamp) {
+                lastTimestamp = currentTime;
+                frameRequest = requestAnimationFrame(animate);
+                return;
+            }
+            let delta = Math.min(0.033, (currentTime - lastTimestamp) / 1000);
+            if (delta <= 0) delta = 0.016;
+            phase += PHASE_SPEED * delta;
+            if (phase > Math.PI * 4) phase -= Math.PI * 4;
+            updateOpening(currentSec);
+            updateCenterText(currentSec);
+            updateInitialFlash(currentSec);
+            updateTextBursts(delta);
+            drawBackground();
+            drawExplosionLayer();
+            drawHeartLayer(phase, -14);
+            drawSparkles(phase, -20);
+            drawParticles(phase, -22);
+            drawTextBursts();
+            drawCenterText(currentSec);
+            drawInitialFlash();
+            ctx.shadowBlur = 0;
+            ctx.globalAlpha = 1;
+            lastTimestamp = currentTime;
+            frameRequest = requestAnimationFrame(animate);
+        }
+        
+        function init() {
+            updateCanvasSize();
+            ctx = canvas.getContext('2d');
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            initParticles();
+            lastTimestamp = 0;
+            phase = 0.25;
+            openingProgress = 0;
+            openingStartTime = null;
+            explosionParticles = [];
+            openingDone = false;
+            centerTextAlpha = 0;
+            centerTextScale = 0.62;
+            centerTextActive = false;
+            centerTextAnimStart = null;
+            centerTextFadeDone = false;
+            breathPhase = 0;
+            textBursts = [];
+            
+            canvas.addEventListener('click', handleCanvasClick);
+            canvas.addEventListener('touchstart', handleCanvasClick, { passive: false });
+            canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+            
+            // Inisialisasi audio element dan coba autoplay setelah sedikit delay (beberapa browser mengizinkan jika interaksi sebelumnya tidak ada)
+            audioElement = createAudioElement();
+            // Coba autoplay setelah 0.2 detik (tapi biasanya akan diblok, namun fallback user gesture sudah siap)
+            setTimeout(() => {
+                attemptAutoPlay();
+            }, 100);
+            
+            frameRequest = requestAnimationFrame(animate);
+        }
+        
+        window.addEventListener('resize', () => {
+            updateCanvasSize();
+            initParticles();
+        });
+        
+        init();
+        
+        window.addEventListener('beforeunload', () => {
+            if (frameRequest) cancelAnimationFrame(frameRequest);
+            if (audioElement) {
+                audioElement.pause();
+                audioElement.src = '';
+            }
+        });
+        
+    })();
+</script>
+</body>
+</html>
